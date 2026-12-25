@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Missing View — see what a drawing leaves out</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23216f65'/%3E%3Cpath d='M8 8h16v16H8zM16 8v16M8 16h8' fill='none' stroke='%23f4f3ee' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Missing View home"><span class="brand-icon" aria-hidden="true">◫</span> missing view<span class="dot">.</span></a>
+    <span class="edition">A SPATIAL REASONING LAB</span>
+    <span class="platform"><span aria-hidden="true"></span> 3D browser preview</span>
+  </header>
+  <main>
+    <aside class="intro">
+      <p class="eyebrow">01 — LOOK PAST THE DRAWING</p>
+      <h1>Every view agrees. <br><em>Something is <br>still missing.</em></h1>
+      <p class="lede">Two objects. Identical silhouettes. A tiny hidden difference that no outside view can settle.</p>
+      <nav class="cases" aria-label="Choose an exercise">
+        <button data-case="0" aria-pressed="true"><span>01</span> The hidden centre <i>↗</i></button>
+        <button data-case="1" aria-pressed="false"><span>02</span> Every cell determined <i>↗</i></button>
+        <button data-case="2" aria-pressed="false"><span>03</span> One impossible mark <i>↗</i></button>
+      </nav>
+      <section class="finding" aria-live="polite">
+        <p id="status" class="status amber">AMBIGUOUS</p>
+        <h2 id="finding-title">27 cells or 26?</h2>
+        <p id="finding-text">Both objects satisfy every marked cell. Move the section probe. Which plane can distinguish them?</p>
+      </section>
+      <p class="fine-print">Exact answers for small occupancy grids.<br>Drawings, photographs and CAD files are not imported.</p>
+    </aside>
+    <section class="workspace" aria-label="Interactive geometry workspace">
+      <div class="scene-top"><span>OBSERVATIONS / COUNTEREXAMPLES</span><span id="scene-mode">Whole objects</span></div>
+      <div id="viewport" role="img" aria-label="Two three-dimensional voxel objects, one with a hidden empty centre">
+        <div class="shape-label a"><b>A</b><span id="count-a">27 occupied cells</span></div>
+        <div class="shape-label b"><b>B</b><span id="count-b">26 occupied cells</span></div>
+        <p class="orbit-hint">Drag the teal probe to move its plane · Drag elsewhere to orbit</p>
+      </div>
+      <div class="observation-picker">
+        <label for="depth">Choose a measurement <strong id="depth-name">Lower plane</strong></label>
+        <input id="depth" type="range" min="0" max="2" step="1" value="0" aria-label="Section depth">
+        <p id="comparison">Both hypotheses show 9 cells here.</p>
+      </div>
+      <div class="controls" aria-label="Explore the shapes">
+        <button id="section" aria-pressed="false"><span aria-hidden="true">▤</span> Open section</button>
+        <button id="explode" aria-pressed="false"><span aria-hidden="true">⊞</span> Separate cells</button>
+        <button id="record" aria-pressed="false">Record specimen section <span aria-hidden="true">→</span></button>
+        <button id="reset">Reset view</button>
+      </div>
+      <p id="interaction-note" class="interaction-note">The outside silhouettes describe the whole object. A section adds a different kind of evidence.</p>
+      <section class="projections" aria-label="Input silhouettes">
+        <article><div><h3>Front</h3><span>X / Y</span></div><div class="grid" id="front"></div></article>
+        <article><div><h3>Right</h3><span>Z / Y</span></div><div class="grid" id="right"></div></article>
+        <article><div><h3>Top</h3><span>X / Z</span></div><div class="grid" id="top"></div></article>
+        <article class="proof"><p class="eyebrow">THE CHECK</p><p id="proof">Both witnesses reproduce<br><strong>every observation.</strong></p><span id="forced-count">0 forced · 27 optional</span></article>
+      </section>
+    </section>
+  </main>
+  <footer><span><b>Missing View</b> / PICO Space Program prototype</span><a href="https://github.com/clagradi/missing-view/releases/tag/v0.2.0">Native PICO app · APK 0.2.0</a><a href="https://github.com/clagradi/missing-view">Source and test notes</a></footer>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
