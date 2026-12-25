@@ -1,0 +1,3 @@
+# Preserve the upstream npm distribution, including its original indentation.
+preview/vendor/** linguist-vendored whitespace=-space-before-tab
+gradle/wrapper/gradle-wrapper.jar binary

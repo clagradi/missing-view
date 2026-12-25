@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:name=".MissingViewApplication"
+        android:allowBackup="false"
+        android:label="Missing View"
+        android:icon="@drawable/ic_missing_view"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MissingView">
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MissingView">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="pico.spatial.stage.id" android:value="MissingViewStage" />
+            <meta-data android:name="pico.spatial.stage.style" android:value="0" />
+            <meta-data android:name="pico.spatial.stage.immersion" android:value="70" />
+            <meta-data android:name="pico.spatial.stage.immersion_min" android:value="0" />
+            <meta-data android:name="pico.spatial.stage.immersion_max" android:value="100" />
+        </activity>
+    </application>
+</manifest>
