@@ -10,8 +10,8 @@ internal class DraftingScene {
     val root = Entity()
     private val meshes = mutableMapOf<List<Float>, MeshResource>()
     private val materials = mutableMapOf<List<Float>, UnlitMaterial>()
-    private val shapes = mutableListOf<ShapeResource>()
-    private val physics = PhysicsMaterialResource()
+    private val shapes = mutableMapOf<List<Float>, ShapeResource>()
+    private val physics = PhysicsMaterialResource().also { it.toGlobal() }
     val probeHandle: Entity
     private val planeFrames = mutableListOf<Entity>()
     private var currentCell = LayerPitch
@@ -26,10 +26,10 @@ internal class DraftingScene {
         probeHandle.setName("section-probe"); interactive(probeHandle, Vector3(0.17f, 0.10f, 0.13f))
     }
     private var generation: Entity? = null
-    private var key: List<Any>? = null
+    private var key: List<Any?>? = null
 
-    fun render(drawing: Drawing, evidence: Evidence, depth: Int, cut: Boolean, exploded: Boolean, turns: Int) {
-        val next = listOf(drawing, depth, cut, exploded, turns)
+    fun render(drawing: Drawing, evidence: Evidence, depth: Int, cut: Boolean, exploded: Boolean, turns: Int, hidden: Boolean = false, display: Evidence = evidence, ray: RaySelection? = null, rejectedA: Boolean = false) {
+        val next = listOf(drawing, depth, cut, exploded, turns, hidden, display, ray, rejectedA)
         if (key == next) return
         key = next
         generation?.destroy()
@@ -43,7 +43,7 @@ internal class DraftingScene {
         box(group, Vector3(0f, 1.65f, -3.65f), Vector3(9f, 5f, 0.02f), 0.94f, 0.95f, 0.91f)
         box(group, Vector3(0f, 1.35f, -3.10f), Vector3(1.85f, 0.018f, 0.86f), 0.76f, 0.82f, 0.76f)
         box(group, Vector3(0f, 1.365f, -3.10f), Vector3(0.004f, 0.009f, 0.73f), 0.34f, 0.49f, 0.52f)
-        fun objectAt(points: Set<Voxel>, x: Float) {
+        fun objectAt(points: Set<Voxel>, x: Float, rejected: Boolean = false) {
             val objectRoot = Entity()
             objectRoot.components.set(TransformComponent().apply {
                 setPosition(Vector3(x, 1.60f, -2.90f))
@@ -61,26 +61,37 @@ internal class DraftingScene {
                 if (cut && p.y != depth) continue
                 var vx = p.x - (drawing.size - 1) / 2f
                 var vz = p.z - (drawing.size - 1) / 2f
-                val forced = p in evidence.forced
+                val forced = p in display.forced
+                val hit = ray?.contains(p) == true
                 val y = (p.y - (drawing.size - 1) / 2f) * cell
                 val position = Vector3(vx * cell, y, vz * cell)
-                if (forced) box(objectRoot, position, Vector3(cubeSize), 0.35f, 0.79f, 0.70f)
+                if (hit) box(objectRoot, position, Vector3(cubeSize), 1f, 0.76f, 0.25f)
+                else if (rejected) box(objectRoot, position, Vector3(cubeSize), 0.65f, 0.34f, 0.30f)
+                else if (forced) box(objectRoot, position, Vector3(cubeSize), 0.35f, 0.79f, 0.70f)
                 else box(objectRoot, position, Vector3(cubeSize), 0.91f, 0.62f, 0.30f)
                 // Small corner accents preserve the legibility of adjacent unlit cubes.
                 box(objectRoot, Vector3(position.x, position.y + cubeSize / 2 + 0.001f, position.z), Vector3(cubeSize * 0.95f, 0.002f, cubeSize * 0.95f), if (forced) 0.62f else 1f, if (forced) 0.96f else 0.84f, if (forced) 0.86f else 0.53f)
                 box(objectRoot, Vector3(position.x + cubeSize/2 + 0.001f, position.y, position.z), Vector3(0.002f, cubeSize*0.95f, cubeSize*0.95f), if (forced) 0.20f else 0.68f, if (forced) 0.61f else 0.43f, if (forced) 0.55f else 0.18f)
             }
+            ray?.let {
+                val u = (it.cell.u - (drawing.size - 1) / 2f) * cell
+                val v = (it.cell.v - (drawing.size - 1) / 2f) * cell
+                val length = drawing.size * cell + 0.14f
+                val position = when (it.view) { View.FRONT -> Vector3(u, v, 0f); View.RIGHT -> Vector3(0f, v, u); View.TOP -> Vector3(u, 0f, v) }
+                val size = when (it.view) { View.FRONT -> Vector3(0.009f, 0.009f, length); View.RIGHT -> Vector3(length, 0.009f, 0.009f); View.TOP -> Vector3(0.009f, length, 0.009f) }
+                box(objectRoot, position, size, 1f, 0.76f, 0.25f)
+            }
         }
-        if (evidence.consistent) {
-            objectAt(evidence.witnessA, -0.56f)
-            objectAt(evidence.witnessB ?: evidence.witnessA, 0.56f)
-        } else {
-            objectAt(evidence.hull, -0.56f)
+        if (!hidden) {
+            if (display.consistent) {
+                objectAt(display.witnessA, -0.56f, rejectedA)
+                objectAt(display.witnessB ?: display.witnessA, 0.56f)
+            } else objectAt(display.hull, -0.56f)
         }
         for ((view, cells) in drawing.views) {
             for (u in 0 until drawing.size) for (v in 0 until drawing.size) {
                 val marked = dev.clagradi.missingview.geometry.Cell(u, v) in cells
-                val conflict = evidence.conflicts.any { it.view == view && it.cell.u == u && it.cell.v == v }
+                val conflict = !hidden && evidence.conflicts.any { it.view == view && it.cell.u == u && it.cell.v == v }
                 val q = 0.080f
                 val a = (u - (drawing.size - 1) / 2f) * q
                 val b = (v - (drawing.size - 1) / 2f) * q
@@ -91,9 +102,12 @@ internal class DraftingScene {
                     View.RIGHT -> { position = Vector3(1.35f + a, 1.62f + b, -3.25f); size = Vector3(0.072f, 0.072f, 0.008f) }
                     View.TOP -> { position = Vector3(a*0.8f, 2.13f + b*0.8f, -3.25f); size = Vector3(0.058f, 0.058f, 0.008f) }
                 }
-                if (conflict) box(group, position, size, 1f, 0.38f, 0.30f)
+                val selected = ray?.view == view && ray.cell == Cell(u, v)
+                val tile = if (selected) box(group, position, size, 1f, 0.76f, 0.25f)
+                else if (conflict) box(group, position, size, 1f, 0.38f, 0.30f)
                 else if (marked) box(group, position, size, 0.43f, 0.76f, 0.75f)
                 else box(group, position, size, 0.14f, 0.24f, 0.29f)
+                if (!hidden) { tile.setName("ray-${view.name}-$u-$v"); interactive(tile, size * 1.15f) }
             }
         }
     }
@@ -104,7 +118,7 @@ internal class DraftingScene {
     }
 
     private fun interactive(entity: Entity, size: Vector3) {
-        val shape = ShapeResource.createBox(size).also { shapes.add(it) }
+        val shape = shapes.getOrPut(listOf(size.x, size.y, size.z)) { ShapeResource.createBox(size).also { it.toGlobal() } }
         entity.components.set(CollisionComponent(collisionShape = listOf(shape), physicsMaterial = physics))
         entity.components.set(InteractableComponent())
         entity.components.set(HoverEffectComponent())
@@ -122,7 +136,7 @@ internal class DraftingScene {
     fun close() {
         root.destroy()
         meshes.values.forEach { it.close() }; materials.values.forEach { it.close() }
-        shapes.forEach { it.close() }; physics.close()
+        shapes.values.forEach { it.close() }; physics.close()
         meshes.clear(); materials.clear(); shapes.clear()
     }
 }

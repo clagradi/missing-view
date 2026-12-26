@@ -2,6 +2,7 @@ module.exports = async (page) => {
   await page.setViewportSize({width: 1440, height: 1100})
   await page.reload()
   await page.waitForFunction(() => document.body.dataset.ready === 'true')
+  await page.getByRole('button', {name:'Explore freely',exact:true}).click()
   const at = await page.evaluate(async () => {
     const THREE = await import('./vendor/three.module.js')
     const bounds = document.querySelector('canvas').getBoundingClientRect()

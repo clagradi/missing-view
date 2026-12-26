@@ -10,6 +10,15 @@ A learner can draw a plausible solid from three views while overlooking another 
 
 ## Try the experiment
 
+The development version **0.3.0** starts in **Try without hints**. The published 0.2.0 APK and its walkthrough remain available at the links above; they have not been replaced by this local iteration.
+
+1. Read a neutrally named case and classify its three silhouettes: one shape, several shapes, or no shape. Objects, counts and verdicts are hidden until the answer.
+2. In the ambiguous case, inspect the original anchored A/B examples. Select a plane with the probe or depth controls; its cut stays hidden until **Test this plane**. An agreeing test keeps the pair, while a differing test enables recording a reference section.
+3. Record that section, then decide whether rejecting A proves B unique. The original A/B keep their identities. Feedback distinguishes rejection of one example from uniqueness among all possible shapes.
+4. Tap a projection cell to follow its ray and highlighted voxels. Native **Front/Right/Top ray** buttons provide the same inspection without requiring a spatial cell tap.
+
+**Explore freely** retains the original open-ended experiment, accumulated observations and native **Play guide**. Its labels name the current maximum/alternative, explicitly regenerated after measurements. To follow the published 0.2.0 walkthrough, first enter **Explore freely**:
+
 1. Compare a 27-cell solid cube with a 26-cell object whose centre is empty. Their three exterior silhouettes agree.
 2. Open the lower section. Both show nine occupied cells. This observation preserves the displayed pair, while making those nine cells required.
 3. Drag the teal section probe to the middle, or use the depth buttons. The sections now contain nine versus eight cells. Decide what this observation would tell you before recording it.
@@ -46,7 +55,7 @@ pico-cli app launch dev.clagradi.missingview --activity .LaunchActivity -d emula
 To run the separate browser preview locally:
 
 ```sh
-node --test preview/solver.test.mjs
+node --test preview/solver.test.mjs preview/lesson.test.mjs
 python3 -m http.server 4318 --bind 127.0.0.1 --directory preview
 ```
 
@@ -62,7 +71,7 @@ The recorded local checks on 25 December 2026 passed 10 Kotlin geometry tests, 1
 
 OpenAI Codex assisted research, product design, implementation and verification. The application reasons through deterministic local geometry and has no runtime AI service, model, API key or inference charge. Its visual assets are procedural. The app contains no music.
 
-Related work includes [Spatial Vis](https://egrove.education/uses/multiview-drawing-worksheets), [Visual Reasoning Tutor](https://pandeymauli.github.io/research/documents/pandey_hcii_latebreaking_2014.pdf) and [VIEWFORGE](https://github.com/Chethan-ULTIMAX/VIEWFORGE). Missing View applies established ideas to an inspectable spatial lesson with retained section observations. Its learning benefit has yet to be evaluated with learners.
+Related work includes [Spatial Vis](https://egrove.education/uses/multiview-drawing-worksheets), [Visual Reasoning Tutor](https://pandeymauli.github.io/research/documents/pandey_hcii_latebreaking_2014.pdf) and [VIEWFORGE](https://github.com/Chethan-ULTIMAX/VIEWFORGE). Missing View applies established ideas to an inspectable spatial lesson with retained section observations. Its learning benefit has yet to be evaluated with learners. The prediction workflow and test contract are documented in [Lesson design](docs/lesson.md).
 
 ## License
 
