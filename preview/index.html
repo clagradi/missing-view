@@ -52,9 +52,11 @@
         <button id="section" aria-pressed="false"><span aria-hidden="true">▤</span> Open section</button>
         <button id="explode" aria-pressed="false"><span aria-hidden="true">⊞</span> Separate cells</button>
         <button id="record" aria-pressed="false">Record specimen section <span aria-hidden="true">→</span></button>
+        <button id="counterexample-toggle" hidden aria-pressed="false">Show valid C</button>
         <button id="reset">Reset view</button>
       </div>
       <p id="interaction-note" class="interaction-note">Classify the views first. The objects and their sections are hidden until you answer.</p>
+      <p id="counterexample-caption" class="ray-note" hidden aria-live="polite"></p>
       <p id="ray-note" class="ray-note" aria-live="polite"></p>
       <section class="projections" aria-label="Input silhouettes">
         <article><div><h3>Front</h3><span>X / Y</span></div><div class="grid" id="front"></div></article>
@@ -64,7 +66,7 @@
       </section>
     </section>
   </main>
-  <footer><span><b>Missing View</b> / PICO Space Program prototype</span><a href="https://github.com/clagradi/missing-view/releases/tag/v0.2.0">Native PICO app · APK 0.2.0</a><a href="https://github.com/clagradi/missing-view">Source and test notes</a></footer>
+  <footer><span><b>Missing View</b> / PICO Space Program prototype</span><a href="https://github.com/clagradi/missing-view/releases/tag/v0.4.0">Native PICO app · APK 0.4.0</a><a href="https://github.com/clagradi/missing-view">Source and test notes</a></footer>
   <script type="module" src="app.mjs"></script>
 </body>
 </html>

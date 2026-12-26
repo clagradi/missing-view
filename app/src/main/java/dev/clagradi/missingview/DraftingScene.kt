@@ -28,8 +28,8 @@ internal class DraftingScene {
     private var generation: Entity? = null
     private var key: List<Any?>? = null
 
-    fun render(drawing: Drawing, evidence: Evidence, depth: Int, cut: Boolean, exploded: Boolean, turns: Int, hidden: Boolean = false, display: Evidence = evidence, ray: RaySelection? = null, rejectedA: Boolean = false) {
-        val next = listOf(drawing, depth, cut, exploded, turns, hidden, display, ray, rejectedA)
+    fun render(drawing: Drawing, evidence: Evidence, depth: Int, cut: Boolean, exploded: Boolean, turns: Int, hidden: Boolean = false, display: Evidence = evidence, ray: RaySelection? = null, rejectedA: Boolean = false, differences: Set<Voxel> = emptySet(), retainedDepths: Set<Int> = emptySet()) {
+        val next = listOf(drawing, depth, cut, exploded, turns, hidden, display, ray, rejectedA, differences, retainedDepths)
         if (key == next) return
         key = next
         generation?.destroy()
@@ -54,15 +54,36 @@ internal class DraftingScene {
             objectRoot.addChild(frame); planeFrames.add(frame)
             val edge = 0.235f
             for (side in listOf(-edge, edge)) {
-                box(frame, Vector3(side, 0f, 0f), Vector3(0.008f, 0.008f, edge*2), 0.30f, 0.76f, 0.67f)
-                box(frame, Vector3(0f, 0f, side), Vector3(edge*2, 0.008f, 0.008f), 0.30f, 0.76f, 0.67f)
+                val r = if (retainedDepths.isEmpty()) 0.30f else 1f
+                val g = if (retainedDepths.isEmpty()) 0.76f else 0.76f
+                val b = if (retainedDepths.isEmpty()) 0.67f else 0.25f
+                box(frame, Vector3(side, 0f, 0f), Vector3(0.008f, 0.008f, edge*2), r, g, b)
+                box(frame, Vector3(0f, 0f, side), Vector3(edge*2, 0.008f, 0.008f), r, g, b)
+            }
+            for (y in retainedDepths) {
+                val recordedY = (y - (drawing.size - 1) / 2f) * cell
+                val recordedEdge = 0.25f
+                for (side in listOf(-recordedEdge, recordedEdge)) {
+                    box(objectRoot, Vector3(side, recordedY, 0f), Vector3(0.006f, 0.006f, recordedEdge * 2), 0.24f, 0.78f, 0.70f)
+                    box(objectRoot, Vector3(0f, recordedY, side), Vector3(recordedEdge * 2, 0.006f, 0.006f), 0.24f, 0.78f, 0.70f)
+                }
+            }
+            for (p in differences - points) {
+                if (cut && p.y != depth) continue
+                val origin = Vector3((p.x - (drawing.size - 1) / 2f) * cell, (p.y - (drawing.size - 1) / 2f) * cell, (p.z - (drawing.size - 1) / 2f) * cell)
+                val half = cubeSize / 2
+                for (a in listOf(-half, half)) for (b in listOf(-half, half)) {
+                    box(objectRoot, Vector3(origin.x, origin.y + a, origin.z + b), Vector3(cubeSize, 0.005f, 0.005f), 1f, 0.76f, 0.25f)
+                    box(objectRoot, Vector3(origin.x + a, origin.y, origin.z + b), Vector3(0.005f, cubeSize, 0.005f), 1f, 0.76f, 0.25f)
+                    box(objectRoot, Vector3(origin.x + a, origin.y + b, origin.z), Vector3(0.005f, 0.005f, cubeSize), 1f, 0.76f, 0.25f)
+                }
             }
             for (p in points) {
                 if (cut && p.y != depth) continue
                 var vx = p.x - (drawing.size - 1) / 2f
                 var vz = p.z - (drawing.size - 1) / 2f
                 val forced = p in display.forced
-                val hit = ray?.contains(p) == true
+                val hit = ray?.contains(p) == true || p in differences
                 val y = (p.y - (drawing.size - 1) / 2f) * cell
                 val position = Vector3(vx * cell, y, vz * cell)
                 if (hit) box(objectRoot, position, Vector3(cubeSize), 1f, 0.76f, 0.25f)
@@ -70,8 +91,8 @@ internal class DraftingScene {
                 else if (forced) box(objectRoot, position, Vector3(cubeSize), 0.35f, 0.79f, 0.70f)
                 else box(objectRoot, position, Vector3(cubeSize), 0.91f, 0.62f, 0.30f)
                 // Small corner accents preserve the legibility of adjacent unlit cubes.
-                box(objectRoot, Vector3(position.x, position.y + cubeSize / 2 + 0.001f, position.z), Vector3(cubeSize * 0.95f, 0.002f, cubeSize * 0.95f), if (forced) 0.62f else 1f, if (forced) 0.96f else 0.84f, if (forced) 0.86f else 0.53f)
-                box(objectRoot, Vector3(position.x + cubeSize/2 + 0.001f, position.y, position.z), Vector3(0.002f, cubeSize*0.95f, cubeSize*0.95f), if (forced) 0.20f else 0.68f, if (forced) 0.61f else 0.43f, if (forced) 0.55f else 0.18f)
+                box(objectRoot, Vector3(position.x, position.y + cubeSize / 2 + 0.001f, position.z), Vector3(cubeSize * 0.95f, 0.002f, cubeSize * 0.95f), if (hit) 1f else if (forced) 0.62f else 1f, if (hit) 0.90f else if (forced) 0.96f else 0.84f, if (hit) 0.38f else if (forced) 0.86f else 0.53f)
+                box(objectRoot, Vector3(position.x + cubeSize/2 + 0.001f, position.y, position.z), Vector3(0.002f, cubeSize*0.95f, cubeSize*0.95f), if (hit) 0.90f else if (forced) 0.20f else 0.68f, if (hit) 0.61f else if (forced) 0.61f else 0.43f, if (hit) 0.12f else if (forced) 0.55f else 0.18f)
             }
             ray?.let {
                 val u = (it.cell.u - (drawing.size - 1) / 2f) * cell

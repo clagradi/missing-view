@@ -76,14 +76,18 @@ private fun MissingViewRoom() {
     val specimen = original.witnessB
     val drawing = remember(caseIndex, observations) { example.drawing.copy(sections = observations) }
     val evidence = remember(drawing) { ProjectionSolver.analyze(drawing) }
-    val display = if (practice) original else evidence
+    val counterexample = if (practice) lesson.counterexample(drawing, original) else null
+    val showingC = counterexample != null && lesson.showingC
+    val display = if (showingC) original.copy(witnessA = counterexample!!.c, witnessB = counterexample!!.b, forced = evidence.forced) else if (practice) original else evidence
+    val differences = if (showingC) counterexample!!.differences else emptySet()
+    val retainedDepths = if (counterexample != null) observations.map { it.y }.toSet() else emptySet()
     val blind = practice && !lesson.revealed
     val planning = practice && lesson.revealed && original.ambiguous && !lesson.recorded
     val reassessing = practice && lesson.recorded && lesson.finalAnswer == null
     val tested = lesson.testedDepth == depth
     val comparison = if (display.consistent) ProjectionSolver.compareSection(display, depth) else null
     val recorded = observations.any { it.y == depth }
-    val rejectedA = practice && lesson.recorded && !ProjectionSolver.matches(original.witnessA, drawing)
+    val rejectedA = practice && lesson.recorded && !showingC && !ProjectionSolver.matches(original.witnessA, drawing)
     fun chooseCase(index: Int) {
         demo = false; caseIndex = index; observations = emptyList(); inspected = false
         exploded = false; quarterTurns = 0; plane = 0f; lesson = Lesson(); ray = null
@@ -91,7 +95,7 @@ private fun MissingViewRoom() {
     fun moveDepth(value: Float) {
         if (value.roundToInt() != plane.roundToInt()) lesson = lesson.selectDepth()
         plane = value.coerceIn(0f, 2f)
-        inspected = !practice
+        inspected = !practice || lesson.finalAnswer != null
     }
     fun chooseDepth(y: Int) { demo = false; moveDepth(y.toFloat()) }
     fun chooseRay(view: View) {
@@ -104,8 +108,18 @@ private fun MissingViewRoom() {
         ray = RaySelection(view, cell)
     }
     fun answer(value: Diagnosis) {
-        if (lesson.recorded) lesson = lesson.reassess(value)
-        else { lesson = lesson.diagnose(value); exploded = original.ambiguous }
+        if (lesson.recorded) {
+            val next = lesson.reassess(value)
+            val proof = next.counterexample(drawing, original)
+            lesson = next
+            if (proof != null) { plane = proof.focus.y.toFloat(); inspected = true; exploded = true; ray = null }
+        } else { lesson = lesson.diagnose(value); exploded = original.ambiguous }
+    }
+    fun reviewProof(show: Boolean) {
+        val proof = counterexample ?: return
+        lesson = lesson.reviewCounterexample(show)
+        plane = (if (show) proof.focus.y else observations.first().y).toFloat()
+        inspected = true; ray = null
     }
     LaunchedEffect(demo) {
         if (demo) {
@@ -139,8 +153,8 @@ private fun MissingViewRoom() {
                 detectSpatialDragGesture(
                     context = context,
                     targetedToEntity = TargetEntity.hit(scene.probeHandle),
-                    onDragStart = { _, _ -> if ((!practice || lesson.revealed) && caseIndex != 2 && !(practice && lesson.recorded)) {
-                        demo = false; inspected = !practice; dragging = true
+                    onDragStart = { _, _ -> if ((!practice || lesson.revealed) && caseIndex != 2 && !(practice && lesson.recorded && lesson.finalAnswer == null)) {
+                        demo = false; inspected = !practice || lesson.finalAnswer != null; dragging = true
                         android.util.Log.i("MissingViewProbe", "Spatial drag started")
                     } },
                     onDragEnd = { dragging = false; plane = plane.roundToInt().coerceIn(0, 2).toFloat(); android.util.Log.i("MissingViewProbe", "Spatial drag ended at layer ${plane.roundToInt()}") },
@@ -160,9 +174,9 @@ private fun MissingViewRoom() {
                     if ((!practice || lesson.revealed) && name.startsWith("ray-")) {
                         val parts = name.split('-')
                         ray = RaySelection(View.valueOf(parts[1]), Cell(parts[2].toInt(), parts[3].toInt()))
-                    } else if ((!practice || lesson.revealed) && caseIndex != 2 && !(practice && lesson.recorded)) {
+                    } else if ((!practice || lesson.revealed) && caseIndex != 2 && !(practice && lesson.recorded && lesson.finalAnswer == null)) {
                         demo = false
-                        if (name == "section-probe" && !practice) inspected = !inspected
+                        if (name == "section-probe" && (!practice || lesson.finalAnswer != null)) inspected = !inspected
                         else name.removePrefix("section-stop-").toIntOrNull()?.let { chooseDepth(it) }
                     }
                 }
@@ -183,11 +197,11 @@ private fun MissingViewRoom() {
                 }
                 content.addEntity(panel)
             } }
-            scene.render(drawing, evidence, depth, inspected, exploded, quarterTurns, blind, display, ray, rejectedA)
+            scene.render(drawing, evidence, depth, inspected, exploded, quarterTurns, blind, display, ray, rejectedA, differences, retainedDepths)
             scene.moveProbe(plane)
         },
         update = { _, _ ->
-            scene.render(drawing, evidence, depth, inspected, exploded, quarterTurns, blind, display, ray, rejectedA)
+            scene.render(drawing, evidence, depth, inspected, exploded, quarterTurns, blind, display, ray, rejectedA, differences, retainedDepths)
             scene.moveProbe(plane)
         },
         attachments = {
@@ -197,20 +211,24 @@ private fun MissingViewRoom() {
             AttachmentPanel("masthead") {
                 Column(Modifier.size(1000.dp, 170.dp).background(Paper).padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("MISSING VIEW  /  THE OBSERVATION LAB", fontSize = 17.sp, color = Color(0xFF216F65))
-                    Text(if (blind) "Case 0${caseIndex + 1} · Read the three views" else if (reassessing) "A rejected · B survives" else example.title, fontSize = 42.sp, color = Ink)
+                    Text(if (blind) "Case 0${caseIndex + 1} · Read the three views" else if (showingC) "B and C · the same evidence" else if (counterexample != null) "Review original A · rejected" else if (reassessing) "A rejected · B survives" else example.title, fontSize = 42.sp, color = Ink)
                     Text(if (blind) "How many shapes fit? Decide before revealing the objects." else if (practice) "Make a prediction. Then test it in space." else "Explore freely · examples regenerate after each measurement.", fontSize = 22.sp, color = Color(0xFF556C73))
                 }
             }
             AttachmentPanel("witness-a") {
                 if (!blind) {
                     if (!display.consistent) WitnessLabel("${display.hull.size} permitted cells", "Not a complete solution.", Coral)
-                    else WitnessLabel(if (practice) "A / ${original.witnessA.size} cells" else "Maximum / ${evidence.witnessA.size} cells", if (rejectedA) "REJECTED by the reference section" else if (practice) "Original anchored hypothesis" else "Current maximum · recomputed from evidence", if (rejectedA) Coral else Teal)
+                    else WitnessLabel(
+                        if (showingC) "C / ${counterexample!!.c.size} cells" else if (practice) "A / ${original.witnessA.size} cells" else if (evidence.witnessB == null) "Unique / ${evidence.witnessA.size} cells" else "Maximum / ${evidence.witnessA.size} cells",
+                        if (showingC) "VALID · same views and recorded section" else if (rejectedA) "REJECTED by the reference section" else if (practice) "Original anchored hypothesis" else if (evidence.witnessB == null) "Every occupied cell is required." else "Current maximum · recomputed from evidence",
+                        if (rejectedA) Coral else Teal,
+                    )
                 }
             }
             AttachmentPanel("witness-b") {
                 if (!blind) WitnessLabel(
                     if (!display.consistent) "No valid shape" else if (practice && original.witnessB != null) "B / ${original.witnessB!!.size} cells" else if (display.witnessB != null) "Alternative / ${display.witnessB!!.size} cells" else "One answer remains",
-                    if (!display.consistent) "A mark has no possible source." else if (practice && lesson.recorded) "SURVIVES · still the original B" else if (practice) "Original anchored hypothesis" else "Current alternative · recomputed after measurements",
+                    if (!display.consistent) "A mark has no possible source." else if (showingC) "VALID · still the original B" else if (practice && lesson.recorded) "SURVIVES · still the original B" else if (display.witnessB == null) "Same unique shape; no alternative exists." else if (practice) "Original anchored hypothesis" else "Current alternative · recomputed after measurements",
                     if (!display.consistent) Coral else Amber,
                 )
             }
@@ -237,11 +255,12 @@ private fun MissingViewRoom() {
                     if (blind || reassessing) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (value in Diagnosis.entries) LabButton(value.label, false) { answer(value) }
                     }
-                    if (planning || !practice) {
+                    if (planning || !practice || counterexample != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             for (y in 0..2) LabButton(depthName(y) + if (observations.any { it.y == y }) " · recorded" else "", depth == y, evidence.consistent) { chooseDepth(y) }
                             if (planning) LabButton("Test this plane", tested) { lesson = lesson.test(depth, original); inspected = true }
-                            else LabButton(if (demo) "Stop guide" else "Play guide", demo) { demo = !demo }
+                            else if (!practice) LabButton(if (demo) "Stop guide" else "Play guide", demo) { demo = !demo }
+                            else Text(if (showingC) counterexample!!.measuredSummary else "Recorded section retained", fontSize = 17.sp, color = Teal)
                         }
                     }
                     if (planning) Text(
@@ -249,15 +268,20 @@ private fun MissingViewRoom() {
                         else if (comparison!!.distinguishesWitnesses) "Different: A has ${comparison.a.size} cells, B has ${comparison.b!!.size}. Record the reference to reject one."
                         else "Same: both have ${comparison!!.a.size} cells. Both survive. Choose another plane.", fontSize = 18.sp, color = Teal,
                     )
+                    if (counterexample != null) Text(
+                        if (showingC) "B and C both fit every observation. ${counterexample.caption}" else "Original A is rejected; B survives. The original identities are unchanged.",
+                        fontSize = 18.sp, color = Teal,
+                    )
                     if (!blind) {
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            if (!practice) LabButton(if (inspected) "Whole objects" else "Open section", inspected, evidence.consistent) { demo = false; inspected = !inspected }
+                            if (!practice || counterexample != null) LabButton(if (inspected) "Whole objects" else "Open section", inspected, evidence.consistent) { demo = false; inspected = !inspected }
                             LabButton(if (exploded) "Close cells" else "Spread cells", exploded, display.consistent) { demo = false; exploded = !exploded }
                             if (planning || !practice) LabButton(if (recorded) "Erase observation" else "Record specimen section", recorded, if (practice) lesson.canRecord(original, depth) else inspected && specimen != null) {
                                 demo = false
                                 if (practice) lesson = lesson.record(original, depth)
                                 observations = if (recorded) drawing.withoutSection(depth).sections else drawing.withSection(ProjectionSolver.slice(specimen!!, depth)).sections
                             }
+                            if (counterexample != null) LabButton(if (showingC) "Review rejected A" else "Show valid C", showingC) { reviewProof(!showingC) }
                             LabButton("Turn 90°", false, display.consistent) { demo = false; quarterTurns = (quarterTurns + 1) % 4 }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -276,7 +300,7 @@ private fun MissingViewRoom() {
                         else if (blind) "Objects, counts and verdicts stay hidden until your answer."
                         else if (reassessing) "Original A/B keep their identities. Decide before seeing the remaining uncertainty."
                         else if (!evidence.consistent) "No solution; required/optional counts do not apply."
-                        else if (practice && lesson.recorded) "${evidence.forced.size} required · ${evidence.hull.size - evidence.forced.size} optional. Explore freely to see NEW alternatives."
+                        else if (practice && lesson.recorded) "${evidence.forced.size} required · ${evidence.hull.size - evidence.forced.size} optional. Teal: recorded section · Gold: comparison."
                         else if (planning) "A/B stay anchored. Comparing two examples does not prove a unique solution."
                         else "${evidence.forced.size} required · ${evidence.hull.size - evidence.forced.size} still optional / ${observations.size} observation${if (observations.size == 1) "" else "s"} recorded",
                         fontSize = 17.sp, color = Muted,

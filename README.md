@@ -2,7 +2,7 @@
 
 A native PICO spatial reasoning lab about choosing the next observation when several objects fit the same drawings.
 
-[Download the 0.2.0 APK](https://github.com/clagradi/missing-view/releases/download/v0.2.0/Missing-View-0.2.0.apk) · [Try the browser preview](https://clagradi.github.io/missing-view/) · [Verification](docs/verification.md)
+[Download the 0.4.0 debug APK](https://github.com/clagradi/missing-view/releases/download/v0.4.0/Missing-View-0.4.0.apk) · [Try the browser preview](https://clagradi.github.io/missing-view/) · [Verification](docs/verification.md)
 
 ![Two native spatial hypotheses and the middle section that distinguishes them](docs/middle.png)
 
@@ -10,14 +10,14 @@ A learner can draw a plausible solid from three views while overlooking another 
 
 ## Try the experiment
 
-The development version **0.3.0** starts in **Try without hints**. The published 0.2.0 APK and its walkthrough remain available at the links above; they have not been replaced by this local iteration.
+In **0.4.0**, open **Try without hints** and choose **Case 01**. You can eliminate an answer with a single measurement. Can you prove that only one answer remains?
 
 1. Read a neutrally named case and classify its three silhouettes: one shape, several shapes, or no shape. Objects, counts and verdicts are hidden until the answer.
 2. In the ambiguous case, inspect the original anchored A/B examples. Select a plane with the probe or depth controls; its cut stays hidden until **Test this plane**. An agreeing test keeps the pair, while a differing test enables recording a reference section.
-3. Record that section, then decide whether rejecting A proves B unique. The original A/B keep their identities. Feedback distinguishes rejection of one example from uniqueness among all possible shapes.
+3. Record that section, then decide whether rejecting A proves B unique. The lesson waits for your answer, then shows the original B beside C. Compare the highlighted cell, check their recorded middle sections, and use **Review rejected A** to recover the original pair.
 4. Tap a projection cell to follow its ray and highlighted voxels. Native **Front/Right/Top ray** buttons provide the same inspection without requiring a spatial cell tap.
 
-**Explore freely** retains the original open-ended experiment, accumulated observations and native **Play guide**. Its labels name the current maximum/alternative, explicitly regenerated after measurements. To follow the published 0.2.0 walkthrough, first enter **Explore freely**:
+**Explore freely** retains the original open-ended experiment, accumulated observations and native **Play guide**. Its labels name the current maximum/alternative, explicitly regenerated after measurements. To follow the [earlier walkthrough](https://youtu.be/yO1lKVrFiKk), first enter **Explore freely**.
 
 1. Compare a 27-cell solid cube with a 26-cell object whose centre is empty. Their three exterior silhouettes agree.
 2. Open the lower section. Both show nine occupied cells. This observation preserves the displayed pair, while making those nine cells required.
@@ -43,7 +43,7 @@ The native project requires JDK 17, Android SDK platform and build tools 35, and
 ./gradlew :geometry:test :app:assembleDebug --no-daemon
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Version 0.2.0 targets ARM64 and Android API 35. Native execution has been verified on the official PICO OS 6 Emulator 6.3.1. Physical headset and controller compatibility remain untested.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Version 0.4.0 targets ARM64 and Android API 35. Native execution has been verified on the official PICO OS 6 Emulator 6.3.1. Physical headset and controller compatibility remain untested.
 
 With the official PICO CLI configured and a dedicated emulator running:
 
@@ -67,7 +67,7 @@ Open `http://127.0.0.1:4318`. Three.js and its controls are bundled locally. Aft
 
 ## Verification and development
 
-The recorded local checks on 25 December 2026 passed 10 Kotlin geometry tests, 18 native workflow actions, a received native controller-ray probe drag, 6 JavaScript geometry tests and 27 browser workflow checks. Independent enumeration covers all 256 two-by-two-by-two grids, plus three section configurations over those grids. [Verification details](docs/verification.md) identify the APK hash, reproducible commands and limits of these results.
+On 26 December 2026, 16 Kotlin tests, 11 JavaScript tests and 63 browser checks passed. The installed APK matched the released binary by SHA-256. The official PICO emulator delivered a probe drag to the app. A deliberate wrong answer led to a new shape that fits every observation. See the [two native views](docs/verification.md) and [lesson tests](docs/lesson.md).
 
 OpenAI Codex assisted research, product design, implementation and verification. The application reasons through deterministic local geometry and has no runtime AI service, model, API key or inference charge. Its visual assets are procedural. The app contains no music.
 

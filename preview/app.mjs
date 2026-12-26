@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import {OrbitControls} from './vendor/OrbitControls.js'
 import {analyze, cell, matches, slice, withSection, compareSection} from './solver.mjs'
-import {newLesson, diagnosis, diagnose, selectDepth, testPlane, canRecord, record, reassess, verdictText, feedback} from './lesson.mjs'
+import {newLesson, diagnosis, diagnose, selectDepth, testPlane, canRecord, record, reassess, verdictText, feedback, counterexample, reviewCounterexample} from './lesson.mjs'
 
 const fixtures = await fetch('./fixtures.json').then(r => {if(!r.ok)throw Error('Missing Kotlin fixtures');return r.json()})
 const viewport=document.querySelector('#viewport')
@@ -71,6 +71,8 @@ const frameBox=new THREE.BoxGeometry(.68,.008,.68)
 const frameGeometry=new THREE.EdgesGeometry(frameBox)
 frameBox.dispose()
 const frameMaterial=new THREE.LineBasicMaterial({color:0x4aa78e})
+const comparisonFrameMaterial=new THREE.LineBasicMaterial({color:0xd9a23c})
+const differenceMaterial=new THREE.LineBasicMaterial({color:0xd9a23c})
 const rayGeometry=new THREE.BoxGeometry(1,1,1)
 const rayMaterial=new THREE.MeshBasicMaterial({color:0xf4bf49,transparent:true,opacity:.38,depthWrite:false})
 const hitMaterial=new THREE.MeshStandardMaterial({color:0xf2bd48,roughness:.5})
@@ -91,10 +93,10 @@ function endProbe(){
 }
 function chooseDepth(depth){
  if(state.depth!==depth){state.depth=depth;state.lesson=selectDepth(state.lesson)}
- state.cut=!state.practice
+ state.cut=!state.practice||(state.lesson.recorded&&state.lesson.finalAnswer!==null)
 }
 renderer.domElement.addEventListener('pointerdown',event=>{
- if(state.practice&&(!state.lesson.answer||state.lesson.recorded))return
+ if(state.practice&&(!state.lesson.answer||(state.lesson.recorded&&state.lesson.finalAnswer===null)))return
  const rect=renderer.domElement.getBoundingClientRect()
  pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1)
  raycaster.setFromCamera(pointer,camera)
@@ -129,26 +131,38 @@ function renderState(){
   const result=analyze(drawing)
   const blind=state.practice&&state.lesson.answer===null
   const anchored=state.practice
-  const display=anchored?original:result
+  const proof=state.practice?counterexample(state.lesson,drawing,original):null
+  const showingC=proof!==null&&state.lesson.showingC
+  const display=showingC?{...original,witnessA:proof.c,witnessB:proof.b}:anchored?original:result
+  const differences=new Set((showingC?proof.differences:[]).map(p=>p.join(',')))
   const planning=state.practice&&state.lesson.answer!==null&&original.ambiguous&&!state.lesson.recorded
   const reassessing=state.practice&&state.lesson.recorded&&state.lesson.finalAnswer===null
   const tested=state.lesson.testedDepth===state.depth
   const recorded=state.observations.some(s=>s.y===state.depth)
   const comparison=display.consistent?compareSection(display,state.depth):null
-  const forced=new Set((anchored?[]:result.forced).map(v=>v.join(',')))
+  const forced=new Set((anchored&&!showingC?[]:result.forced).map(v=>v.join(',')))
   const spacing=state.exploded?.275:.2
-  const rejectedA=anchored&&state.lesson.recorded&&!matches(original.witnessA,drawing)
+  const rejectedA=anchored&&!showingC&&state.lesson.recorded&&!matches(original.witnessA,drawing)
   planes.length=0;probe.visible=!blind;rail.visible=!blind
   function addModel(points,offset,rejected=false){
     const group=new THREE.Group();group.position.set(offset,0,.04)
     for(const point of points){
       if(state.cut&&point[1]!==state.depth)continue
-      const hit=state.ray&&rayContains(point,state.ray)
+      const hit=differences.has(point.join(','))||(state.ray&&rayContains(point,state.ray))
       const material=rejected?rejectedMaterial:hit?hitMaterial:forced.has(point.join(','))?tealMaterial:amberMaterial
       const mesh=new THREE.Mesh(cubeGeometry,material)
       mesh.position.set((point[0]-1)*spacing,point[1]*spacing+.12,(point[2]-1)*spacing)
       mesh.castShadow=!rejected;mesh.receiveShadow=true
       mesh.add(new THREE.LineSegments(edgeGeometry,edgeMaterial));group.add(mesh)
+    }
+    if(showingC){
+      const occupied=new Set(points.map(p=>p.join(',')))
+      for(const point of proof.differences){
+        if(occupied.has(point.join(','))||(state.cut&&point[1]!==state.depth))continue
+        const ghost=new THREE.LineSegments(edgeGeometry,differenceMaterial)
+        ghost.position.set((point[0]-1)*spacing,point[1]*spacing+.12,(point[2]-1)*spacing)
+        ghost.scale.setScalar(1.04);group.add(ghost)
+      }
     }
     if(state.ray){
       const {view,cell:[u,v]}=state.ray
@@ -159,7 +173,12 @@ function renderState(){
       if(view==='TOP'){beam.position.set((u-1)*spacing,spacing+.12,(v-1)*spacing);beam.scale.set(.018,length,.018)}
       group.add(beam)
     }
-    const frame=new THREE.LineSegments(frameGeometry,frameMaterial)
+    if(proof)for(const observation of state.observations){
+      const retained=new THREE.LineSegments(frameGeometry,frameMaterial)
+      retained.position.set(offset,.12+observation.y*spacing,.04)
+      const scale=state.exploded?1.31:1.05;retained.scale.set(scale,1,scale);content.add(retained)
+    }
+    const frame=new THREE.LineSegments(frameGeometry,proof?comparisonFrameMaterial:frameMaterial)
     frame.position.set(offset,.12+state.depth*spacing,.04)
     if(state.exploded)frame.scale.set(1.25,1,1.25)
     content.add(frame);planes.push(frame)
@@ -186,40 +205,46 @@ function renderState(){
   if(reassessing)$('h1').innerHTML='One hypothesis <br><em>was rejected.</em>'
   $('.lede').textContent=blind?'Read the three silhouettes. Decide what they establish before revealing the objects.':reassessing?'A failed the measurement. B survives. Is that enough to prove the whole shape?':'Tap a cell in any view to trace its ray through the objects. A marked ray needs at least one occupied cell.'
   $('.shape-label.a').hidden=blind;$('.shape-label.b').hidden=blind
-  $('#label-a').textContent=anchored?'A':'MAX';$('#label-b').textContent=anchored?'B':'ALT'
-  $('#count-a').textContent=blind?'':anchored?`${original.witnessA.length} cells${rejectedA?' · rejected':''}`:result.consistent?`${result.witnessA.length} cells · current maximum`:'Permitted volume; not a solution'
-  $('#count-b').textContent=blind?'':anchored?(original.witnessB?`${original.witnessB.length} cells${state.lesson.recorded?' · survives':''}`:original.consistent?'Same unique shape':'No valid shape'):result.witnessB?`${result.witnessB.length} cells · current alternative`:result.consistent?'Same unique shape':'No valid shape'
+  $('#label-a').textContent=showingC?'C':anchored?'A':result.consistent?'MAX':'HULL';$('#label-b').textContent=anchored?'B':result.witnessB?'ALT':result.consistent?'SAME':'NONE'
+  $('#count-a').textContent=blind?'':showingC?`${proof.c.length} cells · valid`:anchored?`${original.witnessA.length} cells${rejectedA?' · rejected':''}`:result.consistent?`${result.witnessA.length} cells · current maximum`:'Permitted volume; not a solution'
+  $('#count-b').textContent=blind?'':anchored?(original.witnessB?`${original.witnessB.length} cells${showingC?' · valid original B':state.lesson.recorded?' · survives':''}`:original.consistent?'Same unique shape':'No valid shape'):result.witnessB?`${result.witnessB.length} cells · current alternative`:result.consistent?'Same unique shape':'No valid shape'
   if(!blind&&!original.consistent&&anchored)$('#count-a').textContent='Permitted volume; not a solution'
   const status=$('#status')
   status.textContent=blind?'YOUR TURN · 1 / 3':reassessing?'YOUR TURN · 3 / 3':planning?'CHOOSE EVIDENCE · 2 / 3':diagnosis(result).toUpperCase()
   status.className='status '+(!result.consistent&&!blind?'coral':'teal')
   $('#finding-title').textContent=blind?'How many shapes fit?':reassessing?'Does one surviving example prove uniqueness?':planning?'Which plane can distinguish A and B?':verdictText(result)
-  $('#finding-text').textContent=blind?'A marked cell needs at least one occupied voxel on its ray. An empty cell excludes its entire ray.':reassessing?'The fixed reference measurement rejected original A and retained original B. Decide whether other shapes might still fit.':planning?feedback(state.lesson.answer,original):state.practice?(state.lesson.recorded?feedback(state.lesson.finalAnswer,result):feedback(state.lesson.answer,original)):!result.consistent?'The coral front mark needs a voxel at height 2, but the right view excludes that entire row.':state.observations.length?'Current maximum and alternative are recomputed from all retained observations. They are new examples, not the original A/B.':'These are two examples of shapes that reproduce every silhouette.'
+  $('#finding-text').textContent=blind?'A marked cell needs at least one occupied voxel on its ray. An empty cell excludes its entire ray.':reassessing?'The fixed reference measurement rejected original A and retained original B. Decide whether other shapes might still fit.':planning?feedback(state.lesson.answer,original):state.practice?(state.lesson.recorded?feedback(state.lesson.finalAnswer,result):feedback(state.lesson.answer,original)):!result.consistent?'The coral front mark needs a voxel at height 2, but the right view excludes that entire row.':!result.witnessB?'The right display repeats the same unique shape. Every occupied cell is required.':state.observations.length?'Current maximum and alternative are recomputed from all retained observations. They are new examples, not the original A/B.':'These are two examples of shapes that reproduce every silhouette.'
   $('#answers').hidden=!(blind||reassessing)
   $('#answers').setAttribute('aria-label',reassessing?'Your conclusion after measurement':'Your diagnosis')
   $('#test-plane').hidden=!planning
   $('#test-plane').textContent=tested?'Test this plane again':'Test this plane'
-  $('#lesson-note').textContent=blind?'':reassessing?'The original A/B labels keep their identities.':planning?(tested?comparison.distinguishesWitnesses?'Different sections. This measurement can reject one of the original pair. Record the reference section to see which.':'Same section. Both original hypotheses survive this test. Choose another plane.':'A and B are anchored examples. Inspect their separated cells, choose a plane, then test it. The cut is hidden until you commit.'):state.practice&&state.lesson.recorded?'Rejecting A did not prove B unique. Explore freely to see newly generated alternatives.':'Choose another case or explore freely.'
+  $('#lesson-note').textContent=blind?'':reassessing?'The original A/B labels keep their identities.':planning?(tested?comparison.distinguishesWitnesses?'Different sections. This measurement can reject one of the original pair. Record the reference section to see which.':'Same section. Both original hypotheses survive this test. Choose another plane.':'A and B are anchored examples. Inspect their separated cells, choose a plane, then test it. The cut is hidden until you commit.'):proof?(showingC?'B and C are different, yet both fit all views and every recorded section. Review A to revisit the rejected example.':'Original A is rejected; original B survives. Show C to compare two valid shapes without changing mode.'):'Choose another case or explore freely.'
+  $('#counterexample-toggle').hidden=proof===null
+  $('#counterexample-toggle').textContent=showingC?'Review rejected A':'Show valid C'
+  $('#counterexample-toggle').setAttribute('aria-pressed',String(showingC))
+  $('#counterexample-caption').hidden=proof===null
+  $('#counterexample-caption').textContent=proof?(showingC?`${proof.caption} ${proof.measuredSummary}. Teal: recorded section · Gold: current comparison.`:'Original A is rejected by the measured Middle section. Original B keeps its identity.'):''
   $('#proof').textContent=blind?'Read the marked and empty cells.':reassessing?'A rejected · B survives.':result.consistent?(result.ambiguous?'Several shapes reproduce every observation.':'The unique shape reproduces every observation.'):'No complete shape explains front cell (1, 2).'
   $('#forced-count').textContent=blind||reassessing?'':result.consistent?`${result.forced.length} required · ${result.hull.length-result.forced.length} optional`:'No solution; required/optional counts do not apply.'
   $('.observation-picker').hidden=blind||(!original.ambiguous&&state.practice)
   $('.controls').hidden=blind
-  $('#depth').disabled=state.practice&&state.lesson.recorded
+  $('.observation-picker label').firstChild.textContent=proof?'Compare a section ':'Choose a measurement '
+  $('#depth').disabled=state.practice&&state.lesson.recorded&&proof===null
   $('#depth').value=state.depth;$('#depth-name').textContent=`${depthName(state.depth)} plane${recorded?' · recorded':''}`
-  $('#section').hidden=state.practice
+  $('#section').hidden=state.practice&&proof===null
   $('#record').hidden=state.practice&&!planning
   $('#record').disabled=state.practice?!canRecord(state.lesson,original,state.depth):state.index!==0||!state.cut
   $('#record').firstChild.textContent=recorded?'Erase observation ':'Record specimen section '
   $('#record').setAttribute('aria-pressed',String(recorded));$('#section').setAttribute('aria-pressed',String(state.cut));$('#explode').setAttribute('aria-pressed',String(state.exploded))
   $('#section').lastChild.textContent=state.cut?' Whole objects':' Open section'
-  $('#comparison').textContent=planning&&!tested?'Section hidden. Moving the probe chooses a plane; testing reveals it.':!display.consistent?'An impossible drawing has no valid pair to compare.':!display.witnessB?'Every occupied cell is determined.':`The ${anchored?'original':'current'} pair shows ${comparison.a.length} versus ${comparison.b.length} cells. ${comparison.distinguishesWitnesses?'Different sections.':'Same section.'}`
-  $('#scene-mode').textContent=blind?'READ THE THREE VIEWS':planning&&!tested?'ANCHORED A / B · SECTION HIDDEN':state.cut?`${depthName(state.depth)} plane · y = ${state.depth+1}`:'Whole objects'
+  $('#comparison').textContent=planning&&!tested?'Section hidden. Moving the probe chooses a plane; testing reveals it.':!display.consistent?'An impossible drawing has no valid pair to compare.':!display.witnessB?'Every occupied cell is determined.':showingC?`C shows ${comparison.a.length} cells; original B shows ${comparison.b.length}. ${recorded?'Recorded section: they agree.':comparison.distinguishesWitnesses?'Different here, outside the recorded section.':'Same section here.'}`:`The ${anchored?'original':'current'} pair shows ${comparison.a.length} versus ${comparison.b.length} cells. ${comparison.distinguishesWitnesses?'Different sections.':'Same section.'}`
+  $('#scene-mode').textContent=blind?'READ THE THREE VIEWS':showingC?`VALID C / ORIGINAL B · ${state.cut?depthName(state.depth)+' comparison':'whole objects'}`:planning&&!tested?'ANCHORED A / B · SECTION HIDDEN':state.cut?`${depthName(state.depth)} plane · y = ${state.depth+1}`:'Whole objects'
   $('.orbit-hint').hidden=blind
-  $('#interaction-note').textContent=blind?'Classify the views first. Objects and verdicts are hidden until you answer.':state.practice?'A/B always refer to the original two examples. A test compares that pair; a recorded observation constrains all possible shapes.':state.index===0&&!result.witnessB?'All three sections determine the reference.':recorded?'This section is evidence. The current examples are regenerated from all measurements.':'A display cut compares examples. Recording adds evidence from the fixed built-in reference.'
+  $('#interaction-note').textContent=blind?'Classify the views first. Objects and verdicts are hidden until you answer.':showingC?'B and C both reproduce all three silhouettes and the retained section. Choosing another comparison plane adds no measurement.':state.practice?'A/B always refer to the original two examples. A test compares that pair; a recorded observation constrains all possible shapes.':state.index===0&&!result.witnessB?'All three sections determine the reference.':recorded?'This section is evidence. The current examples are regenerated from all measurements.':'A display cut compares examples. Recording adds evidence from the fixed built-in reference.'
   let rayText=''
   if(!blind&&state.ray){const {view,cell:[u,v]}=state.ray,axis={FRONT:'Z',RIGHT:'X',TOP:'Y'}[view],marked=drawing.views[view].some(c=>c[0]===u&&c[1]===v),hits=result.hull.filter(p=>rayContains(p,state.ray)).length;rayText=`${view.toLowerCase()} (${u+1}, ${v+1}) · ray along ${axis}. ${marked?hits?`${hits} permitted positions; at least one must be occupied.`:'Marked, but all positions are excluded by other views: contradiction.':'Empty: every position on this ray must be empty.'}`}
   $('#ray-note').textContent=blind?'':rayText||'Tap a marked or empty cell below to see its ray and corresponding voxels.'
-  viewport.setAttribute('aria-label',blind?'Objects hidden until your diagnosis':reassessing?'Original A rejected; original B survives; other solutions have not yet been assessed':anchored?'Original anchored examples A and B; selected view cells show their projection rays':'Current examples recomputed from observations')
+  viewport.setAttribute('aria-label',blind?'Objects hidden until your diagnosis':reassessing?'Original A rejected; original B survives; other solutions have not yet been assessed':showingC?`Valid C and original B; ${proof.caption} ${proof.measuredSummary}`:anchored?'Original anchored examples A and B; selected view cells show their projection rays':!result.consistent?'No valid reconstruction; permitted cells shown for diagnosing the contradiction':!result.witnessB?'Two views of the same unique shape':'Two current valid examples recomputed from observations')
   moveProbe(state.depth);document.body.dataset.phase=blind?'blind':reassessing?'reassess':planning?'plan':'revealed';document.body.dataset.ready='true';document.body.dataset.case=state.practice?`case-${state.index+1}`:drawing.id
 }
 function resetCase(index){endProbe();Object.assign(state,{index,cut:false,exploded:false,depth:0,observations:[],lesson:newLesson(),ray:null});renderState()}
@@ -227,10 +252,16 @@ document.querySelectorAll('button[data-case]').forEach(b=>b.addEventListener('cl
 $('#practice').addEventListener('click',()=>{state.practice=true;resetCase(state.index)})
 $('#explore').addEventListener('click',()=>{endProbe();state.practice=false;state.cut=false;renderState()})
 document.querySelectorAll('[data-answer]').forEach(b=>b.addEventListener('click',()=>{
- if(state.lesson.recorded)state.lesson=reassess(state.lesson,b.dataset.answer)
+ if(state.lesson.recorded){state.lesson=reassess(state.lesson,b.dataset.answer);const proof=counterexample(state.lesson,{...fixtures[state.index],sections:state.observations},analyze(fixtures[state.index]));if(proof){state.depth=proof.focus[1];state.cut=true;state.exploded=true;state.ray=null}}
  else{state.lesson=diagnose(state.lesson,b.dataset.answer);state.exploded=state.index===0;state.ray=null}
  renderState()
 }))
+$('#counterexample-toggle').addEventListener('click',()=>{
+ const proof=counterexample(state.lesson,{...fixtures[state.index],sections:state.observations},analyze(fixtures[state.index]))
+ if(!proof)return
+ state.lesson=reviewCounterexample(state.lesson,!state.lesson.showingC)
+ state.depth=state.lesson.showingC?proof.focus[1]:state.observations[0].y;state.cut=true;state.ray=null;renderState()
+})
 $('#test-plane').addEventListener('click',()=>{state.lesson=testPlane(state.lesson,state.depth,analyze(fixtures[state.index]));state.cut=true;renderState()})
 $('#section').addEventListener('click',()=>{state.cut=!state.cut;renderState()})
 $('#explode').addEventListener('click',()=>{state.exploded=!state.exploded;renderState()})
@@ -247,6 +278,6 @@ new ResizeObserver(resize).observe(viewport);resize();renderState()
 renderer.setAnimationLoop(()=>{if(orbit.update()||needsRender){renderer.render(scene,camera);needsRender=false}})
 window.addEventListener('pagehide',()=>{
  renderer.setAnimationLoop(null);orbit.dispose()
- for(const resource of [cubeGeometry,edgeGeometry,amberMaterial,tealMaterial,edgeMaterial,plateGeometry,plateMaterial,probeGeometry,probeMaterial,railGeometry,railMaterial,frameGeometry,frameMaterial,rayGeometry,rayMaterial,hitMaterial,rejectedMaterial,ground.geometry,ground.material])resource.dispose()
+ for(const resource of [cubeGeometry,edgeGeometry,amberMaterial,tealMaterial,edgeMaterial,plateGeometry,plateMaterial,probeGeometry,probeMaterial,railGeometry,railMaterial,frameGeometry,frameMaterial,comparisonFrameMaterial,differenceMaterial,rayGeometry,rayMaterial,hitMaterial,rejectedMaterial,ground.geometry,ground.material])resource.dispose()
  keyLight.shadow.dispose();renderer.dispose()
 },{once:true})
